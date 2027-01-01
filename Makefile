@@ -1,7 +1,7 @@
 VER ?= $(VERSION)
 GOOS := $(shell go env GOOS)
 GOARCH := $(shell go env GOARCH)
-APP_NAME := BPB-Warp-Scanner
+APP_NAME := channel404-warp-scanner
 GO := GO111MODULE=on CGO_ENABLED=0 go
 LDFLAGS = -w -s -X "main.VERSION=$(VER)"
 

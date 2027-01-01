@@ -2,7 +2,7 @@
 set -u
 
 REPO="nyeinkokoaung404/warp-scanner"
-BINARY="BPB-Warp-Scanner"
+BINARY="channel404-warp-scanner"
 
 fail() { echo "❌ $*" >&2; exit 1; }
 info() { echo "ℹ️ $*"; }
@@ -31,11 +31,11 @@ ARCHIVE="${BINARY}-linux-${ARCH}.tar.gz"
 
 if [ -n "$TAG" ]; then
     DOWNLOAD_BASE="https://github.com/${REPO}/releases/download/${TAG}"
-    info "Installing Warp Scanner ${TAG} (${ARCH})..."
+    info "Installing Channel404 Warp Scanner ${TAG} (${ARCH})..."
 else
     TAG=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/VERSION") || fail "Could not fetch the latest version."
     DOWNLOAD_BASE="https://github.com/${REPO}/releases/latest/download"
-    info "Installing Warp Scanner ${TAG} (${ARCH})..."
+    info "Installing Channel404 Warp Scanner ${TAG} (${ARCH})..."
 fi
 
 if [ -x "./${BINARY}" ] && [ -x "./core/xray" ]; then
@@ -83,5 +83,5 @@ chmod +x "./${BINARY}" ./core/xray 2>/dev/null || true
 rm -f "$TMP_ARCHIVE" "$TMP_ARCHIVE.sha256sums"
 trap - EXIT
 
-info "Running Warp Scanner ${TAG}..."
+info "Running Channel404 Warp Scanner ${TAG}..."
 exec "./${BINARY}" "$@"
