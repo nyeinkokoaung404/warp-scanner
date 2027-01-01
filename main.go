@@ -24,6 +24,10 @@ const (
 	GREEN    = "2"
 	ORANGE   = "208"
 	BLUE     = "39"
+	PURPLE   = "99"
+	CYAN     = "37"
+	YELLOW   = "178"
+	GRAY     = "244"
 	CORE_DIR = "core"
 )
 
@@ -86,16 +90,25 @@ func fmtStr(str string, color string, isBold bool) string {
 }
 
 func renderHeader() {
-	fmt.Printf(`
-■■■■■■■  ■■■■■■■  ■■■■■■■ 
-■■   ■■  ■■   ■■  ■■   ■■
-■■■■■■■  ■■■■■■■  ■■■■■■■ 
-■■   ■■  ■■       ■■   ■■
-■■■■■■■  ■■       ■■■■■■■  %s %s
-`,
-		fmtStr("Warp Scanner", BLUE, true),
-		fmtStr(VERSION, GREEN, false),
-	)
+	separator := fmtStr("   ------------------------------------------------------------------", GRAY, false)
+	fmt.Println()
+	fmt.Println(separator)
+	fmt.Println(fmtStr(`    ____ _   _    _    _   _ _   _ _____ _       _  _    ___  _  _   `, PURPLE, false))
+	fmt.Println(fmtStr(`   / ___| | | |  / \  | \ | | \ | | ____| |     | || |  / _ \| || |  `, PURPLE, false))
+	fmt.Println(fmtStr(`  | |   | |_| | / _ \ |  \| |  \| |  _| | |     | || |_| | | | || |_ `, PURPLE, false))
+	fmt.Println(fmtStr(`  | |___|  _  |/ ___ \| |\  | |\  | |___| |___  |__   _| |_| |__   _|`, PURPLE, false))
+	fmt.Println(fmtStr(`   \____|_| |_/_/   \_\_| \_|_| \_|_____|_____|    |_|  \___/   |_|  `, PURPLE, false))
+	fmt.Println(separator)
+	fmt.Println(fmtStr("                        WARP IP SCANNER", CYAN, false))
+	fmt.Println(fmtStr("            Developed by: 404\\2.0 <🇲🇲/> (@nkka404)", YELLOW, false))
+	versionLine := "Version: " + VERSION
+	pad := (69 - len(versionLine)) / 2
+	if pad < 0 {
+		pad = 0
+	}
+	fmt.Println(fmtStr(strings.Repeat(" ", pad)+versionLine, GREEN, false))
+	fmt.Println(separator)
+	fmt.Println()
 }
 
 func generateEndpoints() {

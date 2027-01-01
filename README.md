@@ -38,7 +38,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanne
 Install a specific version (for example a dev pre-release) by passing its tag, like channel404-manager:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/dev/install.sh) v1.4.3-dev1
+bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/dev/install.sh) v1.4.3-dev2
 ```
 
 The scanner saves `result.csv` in the current directory.
