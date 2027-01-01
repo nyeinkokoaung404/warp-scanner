@@ -65,8 +65,8 @@ var scanConfig = ScanConfig{
 	},
 	IPv4Retries:          3,
 	IPv6Retries:          3,
-	RetryStaggeringMs:    200,
-	EndpointStaggeringMs: 100,
+	RetryStaggeringMs:    500,
+	EndpointStaggeringMs: 0,
 }
 
 type ScanResult struct {
@@ -217,6 +217,9 @@ func successMessage(message string) {
 // can load the package without flag parsing or a core/xray binary present.
 func setup() {
 	showVersion := flag.Bool("version", false, "Show version")
+	flag.StringVar(&warpConfigFile, "warp-config", "", "Import a working WARP WireGuard config file instead of registering")
+	flag.BoolVar(&forceRegister, "register", false, "Register a new WARP account instead of using the saved one")
+	flag.StringVar(&accountFileOverride, "account-file", "", "Path of the saved WARP account file (default warp-account.json)")
 	flag.Parse()
 
 	if *showVersion {
@@ -429,98 +432,101 @@ func main() {
 		break
 	}
 
-	fmt.Printf("\n%s Use default noise", fmtStr("1.", BLUE, true))
-	fmt.Printf("\n%s Setup custom noise", fmtStr("2.", BLUE, true))
-	for {
-		var res string
-		fmt.Printf("\n\n%s Please select (1 or 2): ", prompt)
-		fmt.Scanln(&res)
-		switch res {
-		case "1":
-		case "2":
-			fmt.Printf("\n%s Base64", fmtStr("1.", BLUE, true))
-			fmt.Printf("\n%s Hex", fmtStr("2.", BLUE, true))
-			fmt.Printf("\n%s String", fmtStr("3.", BLUE, true))
-			fmt.Printf("\n%s Random", fmtStr("4.", BLUE, true))
-			var noiseType, packet, delay, count string
-			for {
-				var res string
-				fmt.Printf("\n\n%s Please select UDP noise type (1-4): ", prompt)
-				fmt.Scanln(&res)
-				switch res {
-				case "1":
-					noiseType = "base64"
-				case "2":
-					noiseType = "hex"
-				case "3":
-					noiseType = "str"
-				case "4":
-					noiseType = "rand"
-				default:
-					failMessage("Invalid choice. Please select 1-4.")
-					continue
-				}
-				break
-			}
-
-			for {
-				fmt.Printf("\n%s Please enter a %s packet: ", prompt, fmtStr(noiseType, GREEN, true))
-				fmt.Scanln(&packet)
-				switch noiseType {
-				case "base64":
-					if !isValidBase64(packet) {
-						msg := fmt.Sprintf("Invalid packet for Base64 type, please enter a valid Base64 value like %s.", fmtStr("aGVsbG8gd29ybGQ=", GREEN, true))
-						failMessage(msg)
+	if scanConfig.UseNoise {
+		fmt.Printf("\n%s Use default noise", fmtStr("1.", BLUE, true))
+		fmt.Printf("\n%s Setup custom noise", fmtStr("2.", BLUE, true))
+		for {
+			var res string
+			fmt.Printf("\n\n%s Please select (1 or 2): ", prompt)
+			fmt.Scanln(&res)
+			switch res {
+			case "1":
+			case "2":
+				fmt.Printf("\n%s Base64", fmtStr("1.", BLUE, true))
+				fmt.Printf("\n%s Hex", fmtStr("2.", BLUE, true))
+				fmt.Printf("\n%s String", fmtStr("3.", BLUE, true))
+				fmt.Printf("\n%s Random", fmtStr("4.", BLUE, true))
+				var noiseType, packet, delay, count string
+				for {
+					var res string
+					fmt.Printf("\n\n%s Please select UDP noise type (1-4): ", prompt)
+					fmt.Scanln(&res)
+					switch res {
+					case "1":
+						noiseType = "base64"
+					case "2":
+						noiseType = "hex"
+					case "3":
+						noiseType = "str"
+					case "4":
+						noiseType = "rand"
+					default:
+						failMessage("Invalid choice. Please select 1-4.")
 						continue
 					}
-				case "hex":
-					if !isValidHex(packet) {
-						msg := fmt.Sprintf("Invalid packet for Hex type, please enter a valid Hex value like %s.", fmtStr("68656c6c6f20776f726c64", GREEN, true))
-						failMessage(msg)
+					break
+				}
+
+				for {
+					fmt.Printf("\n%s Please enter a %s packet: ", prompt, fmtStr(noiseType, GREEN, true))
+					fmt.Scanln(&packet)
+					switch noiseType {
+					case "base64":
+						if !isValidBase64(packet) {
+							msg := fmt.Sprintf("Invalid packet for Base64 type, please enter a valid Base64 value like %s.", fmtStr("aGVsbG8gd29ybGQ=", GREEN, true))
+							failMessage(msg)
+							continue
+						}
+					case "hex":
+						if !isValidHex(packet) {
+							msg := fmt.Sprintf("Invalid packet for Hex type, please enter a valid Hex value like %s.", fmtStr("68656c6c6f20776f726c64", GREEN, true))
+							failMessage(msg)
+							continue
+						}
+					case "rand":
+						if !isValidRange(packet) {
+							msg := fmt.Sprintf("Invalid packet for Random type, please enter packet length, it can be a fixed number or an interval like %s.", fmtStr("50-100", GREEN, true))
+							failMessage(msg)
+							continue
+						}
+					}
+					break
+				}
+
+				for {
+					fmt.Printf("\n%s Please enter noise delay in miliseconds, it can be a fixed number or an interval like %s: ", prompt, fmtStr("1-5", GREEN, true))
+					fmt.Scanln(&delay)
+					if !isValidRange(delay) {
+						failMessage("Invalid delay value, please try again.")
 						continue
 					}
-				case "rand":
-					if !isValidRange(packet) {
-						msg := fmt.Sprintf("Invalid packet for Random type, please enter packet length, it can be a fixed number or an interval like %s.", fmtStr("50-100", GREEN, true))
-						failMessage(msg)
+					break
+				}
+
+				for {
+					fmt.Printf("\n%s Please enter number of noise packets (up to 50): ", prompt)
+					fmt.Scanln(&count)
+					isValid, noiseCount := checkNum(count, 1, 50)
+					if !isValid {
+						failMessage("Invalid value. Please enter a numeric value between 1 and 50.")
 						continue
 					}
+					scanConfig.UdpNoise = Noise{
+						Type:   noiseType,
+						Packet: packet,
+						Delay:  delay,
+						Count:  noiseCount,
+					}
+					break
 				}
-				break
-			}
 
-			for {
-				fmt.Printf("\n%s Please enter noise delay in miliseconds, it can be a fixed number or an interval like %s: ", prompt, fmtStr("1-5", GREEN, true))
-				fmt.Scanln(&delay)
-				if !isValidRange(delay) {
-					failMessage("Invalid delay value, please try again.")
-					continue
-				}
-				break
+			default:
+				failMessage("Invalid choice. Please select 1 or 2.")
+				continue
 			}
-
-			for {
-				fmt.Printf("\n%s Please enter number of noise packets (up to 50): ", prompt)
-				fmt.Scanln(&count)
-				isValid, noiseCount := checkNum(count, 1, 50)
-				if !isValid {
-					failMessage("Invalid value. Please enter a numeric value between 1 and 50.")
-					continue
-				}
-				scanConfig.UdpNoise = Noise{
-					Type:   noiseType,
-					Packet: packet,
-					Delay:  delay,
-					Count:  noiseCount,
-				}
-				break
-			}
-
-		default:
-			failMessage("Invalid choice. Please select 1 or 2.")
-			continue
+			break
 		}
-		break
+
 	}
 
 	for {

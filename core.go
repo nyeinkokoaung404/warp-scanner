@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,21 +112,27 @@ func buildHttpInbound(index int) httpInbound {
 	return inbound
 }
 
+func tunnelAddresses(params WarpParams) []string {
+	var addresses []string
+	if params.IPv4 != "" {
+		address := stripCIDR(params.IPv4)
+		addresses = append(addresses, address+"/32")
+	}
+	if params.IPv6 != "" {
+		address := stripCIDR(params.IPv6)
+		addresses = append(addresses, address+"/128")
+	}
+	if len(addresses) == 0 {
+		addresses = append(addresses, warpClientAddress+"/32")
+	}
+	return addresses
+}
+
 func buildWgOutbound(index int, endpoint string, warpConfig WarpParams) WgOutbound {
 	outbound := WgOutbound{
 		Protocol: "wireguard",
 		Settings: Settings{
-			// No registered account, so the tunnel uses the standard
-			// unregistered client addresses (IPv4 + a random address from
-			// Cloudflare's 2606:4700:110::/48 client range), exactly like
-			// a plain WARP WireGuard config. The endpoint itself (IPv4 or
-			// IPv6) is still fully tested: the outer WireGuard UDP packets
-			// go to it, and the test traffic inside the tunnel follows the
-			// scan mode (see the query strategy below).
-			Address: []string{
-				warpClientAddress,
-				warpConfig.IPv6 + "/128",
-			},
+			Address:     tunnelAddresses(warpConfig),
 			Mtu:         1280,
 			NoKernelTun: true,
 			Peers: []Peers{
@@ -182,6 +189,7 @@ func buildConfig() (XrayConfig, error) {
 		Dns: Dns{
 			Servers: []string{
 				"8.8.8.8",
+				"1.1.1.1",
 			},
 			Tag:           "dns",
 			QueryStrategy: queryStrategy,
@@ -261,8 +269,15 @@ func createXrayConfig() error {
 	if _, err := file.Write(jsonBytes); err != nil {
 		return fmt.Errorf("error writing config.json: %w", err)
 	}
+	if err := file.Chmod(0600); err != nil {
+		return fmt.Errorf("error securing config.json: %w", err)
+	}
 
 	return nil
+}
+
+func removeXrayConfig() error {
+	return os.Remove(xrayConfig)
 }
 
 func runXrayCore() (*exec.Cmd, error) {
@@ -272,6 +287,18 @@ func runXrayCore() (*exec.Cmd, error) {
 	}
 
 	fmt.Printf("%s Waiting for XRay core to initialize...\n\n", prompt)
-	time.Sleep(1000 * time.Millisecond)
-	return cmd, nil
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:1080", 500*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			return cmd, nil
+		}
+		if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
+			return nil, fmt.Errorf("xray core exited during startup, see core/log/error.log")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill()
+	return nil, fmt.Errorf("xray core did not start listening within 15s, see core/log/error.log")
 }
