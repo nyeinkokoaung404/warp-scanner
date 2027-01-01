@@ -37,7 +37,7 @@ through your VPN tunnel and the results will be wrong.
 
 ## Community & Support
 
-- Telegram Channel: [CHANNEL 404 🇲🇲](https://t.me/premium_channel_404)
+- Telegram Channel: [CHANNEL 404 🇲🇲](https://t.me/premium_channel404)
 - Owner: [@nkka404](https://t.me/nkka404)
 - Donations: Binance ID `1163863547` · USDT (TRC20) `TPseccFrucyEcLF9vbNsgWbyjZqYmT3H61`
 

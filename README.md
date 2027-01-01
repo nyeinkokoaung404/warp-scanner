@@ -8,7 +8,7 @@
   </a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android%20(Termux)-lightgrey?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go" alt="Go">
-  <a href="https://t.me/premium_channel_404">
+  <a href="https://t.me/premium_channel404">
     <img src="https://img.shields.io/badge/Telegram-Channel-blue?style=flat-square&logo=telegram" alt="Telegram">
   </a>
 </div>
@@ -116,7 +116,7 @@ The build downloads the matching Xray-core release (XTLS/Xray-core), builds the 
 
 ## 💬 Community & Support
 
-* **Telegram Channel:** [CHANNEL 404 🇲🇲](https://t.me/premium_channel_404) — join for updates and support!
+* **Telegram Channel:** [CHANNEL 404 🇲🇲](https://t.me/premium_channel404) — join for updates and support!
 * **Owner:** [@nkka404](https://t.me/nkka404) on Telegram
 * **GitHub:** [@nyeinkokoaung404](https://github.com/nyeinkokoaung404)
 * **Donations:** If you find this project useful and want to support its development, you can contribute via:
