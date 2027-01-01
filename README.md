@@ -4,7 +4,7 @@
   <p><b>Find fast, working Cloudflare WARP IP endpoints — every endpoint is tested end-to-end through a real WireGuard tunnel, so only IPs that actually carry traffic are reported.</b></p>
 
   <a href="https://github.com/nyeinkokoaung404/warp-scanner/releases">
-    <img src="https://img.shields.io/badge/release-dev%20test-orange?style=flat-square" alt="Release">
+    <img src="https://img.shields.io/badge/release-v1.0.0-success?style=flat-square" alt="Release">
   </a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android%20(Termux)-lightgrey?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go" alt="Go">
@@ -38,12 +38,12 @@ It only searches for WARP IPs — it does **not** generate a WARP config for you
 
 ## 🚀 Installation
 
-### Android (Termux) / Linux — dev test build
+### Android (Termux) / Linux
 
 Install Termux from the [official GitHub releases](https://github.com/termux/termux-app/releases/latest), then run:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/dev/install.sh) v1.4.3-dev3
+bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/main/install.sh)
 ```
 
 The installer detects your architecture, downloads the matching archive, verifies its SHA256 checksum, and starts the scanner.
@@ -53,7 +53,7 @@ The installer detects your architecture, downloads the matching archive, verifie
 Pass any release tag as an argument, exactly like Channel404 Manager:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/dev/install.sh) v1.4.3-dev3
+bash <(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/main/install.sh) v1.0.0
 ```
 
 ### Manual Download
