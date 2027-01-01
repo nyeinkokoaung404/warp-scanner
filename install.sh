@@ -1,10 +1,14 @@
 #!/bin/bash
+set -u
+
+REPO="nyeinkokoaung404/warp-scanner"
+BINARY="channel404-warp-scanner"
+
+fail() { echo "❌ $*" >&2; exit 1; }
+info() { echo "ℹ️ $*"; }
 
 OS=$(uname -s)
-if [ "$OS" != "Linux" ]; then
-    echo "This script only supports Linux/Android platforms."
-    exit 1
-fi
+[ "$OS" = "Linux" ] || fail "This script only supports Linux/Android platforms."
 
 ARCH=$(uname -m)
 case "$ARCH" in
@@ -12,29 +16,72 @@ case "$ARCH" in
     armv7*|armv8*) ARCH="arm" ;;
     x86_64)        ARCH="amd64" ;;
     i386|i686)     ARCH="386" ;;
-    *)             echo "Unsupported architecture: ${ARCH}" && exit 1 ;;
+    *)             fail "Unsupported architecture: ${ARCH}" ;;
 esac
 
-BINARY="BPB-Warp-Scanner"
-ARCHIVE="${BINARY}-linux-${ARCH}.tar.gz"
-LATEST_VERSION=$(curl -fsSL https://raw.githubusercontent.com/nyeinkokoaung404/warp-scanner/main/VERSION)
-
-if [ -x "./${BINARY}" ]; then
-    INSTALLED_VERSION=$("./${BINARY}" --version)
-    echo "Installed version: $INSTALLED_VERSION"
-    echo "Latest version: ${LATEST_VERSION}"
-
-    if [ "${INSTALLED_VERSION}" = "${LATEST_VERSION}" ]; then
-        echo "Scanner is up to date. Running..."
-        exec ./"${BINARY}"
-    else
-        echo "Updating to version ${LATEST_VERSION}..."
-    fi
-else
-    echo "Scanner not found on device. Installing version ${LATEST_VERSION}..."
+TAG=""
+if [ -n "${1:-}" ]; then
+    case "$1" in
+        v*)        TAG="$1"; shift ;;
+        [0-9]*)    TAG="v$1"; shift ;;
+    esac
 fi
 
-echo "Downloading ${ARCHIVE}..."
-curl -L -# -o "${ARCHIVE}" "https://github.com/nyeinkokoaung404/warp-scanner/releases/latest/download/${ARCHIVE}" && \
-tar xzf "./${ARCHIVE}" && \
-exec "./${BINARY}"
+ARCHIVE="${BINARY}-linux-${ARCH}.tar.gz"
+
+if [ -n "$TAG" ]; then
+    DOWNLOAD_BASE="https://github.com/${REPO}/releases/download/${TAG}"
+    info "Installing Channel404 Warp Scanner ${TAG} (${ARCH})..."
+else
+    TAG=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/VERSION") || fail "Could not fetch the latest version."
+    DOWNLOAD_BASE="https://github.com/${REPO}/releases/latest/download"
+    info "Installing Channel404 Warp Scanner ${TAG} (${ARCH})..."
+fi
+
+if [ -x "./${BINARY}" ] && [ -x "./core/xray" ]; then
+    INSTALLED_VERSION=$("./${BINARY}" --version 2>/dev/null || echo "")
+    if [ "${INSTALLED_VERSION}" = "${TAG}" ]; then
+        info "Scanner ${TAG} is already installed. Running..."
+        exec "./${BINARY}" "$@"
+    fi
+    [ -n "${INSTALLED_VERSION}" ] && info "Installed version: ${INSTALLED_VERSION}"
+fi
+
+TMP_ARCHIVE=$(mktemp "./.warp-scanner-download.XXXXXX.tar.gz") || fail "Cannot create a temporary file."
+trap 'rm -f "$TMP_ARCHIVE" "$TMP_ARCHIVE.sha256sums"' EXIT
+
+info "Downloading ${ARCHIVE}..."
+curl -fL -# -o "$TMP_ARCHIVE" "${DOWNLOAD_BASE}/${ARCHIVE}" || fail "Download failed: ${DOWNLOAD_BASE}/${ARCHIVE} — is the ${TAG} release published yet?"
+
+if curl -fsSL -o "$TMP_ARCHIVE.sha256sums" "${DOWNLOAD_BASE}/SHA256SUMS" 2>/dev/null; then
+    EXPECTED=$(awk -v f="$ARCHIVE" '$2 == f { print $1 }' "$TMP_ARCHIVE.sha256sums")
+    if [ -n "$EXPECTED" ]; then
+        info "Verifying checksum..."
+        if command -v sha256sum >/dev/null 2>&1; then
+            echo "${EXPECTED}  ${TMP_ARCHIVE}" | sha256sum -c - >/dev/null 2>&1 || fail "Checksum mismatch — the download may be corrupted. Aborting."
+        elif command -v shasum >/dev/null 2>&1; then
+            echo "${EXPECTED}  ${TMP_ARCHIVE}" | shasum -a 256 -c - >/dev/null 2>&1 || fail "Checksum mismatch — the download may be corrupted. Aborting."
+        else
+            info "No sha256 tool found, skipping checksum verification."
+        fi
+        info "Checksum OK."
+    else
+        case "$TAG" in
+            *-dev*) fail "No checksum entry for ${ARCHIVE} in the ${TAG} SHA256SUMS." ;;
+            *) info "No checksum entry for ${ARCHIVE}, skipping verification." ;;
+        esac
+    fi
+else
+    case "$TAG" in
+        *-dev*) fail "Could not download SHA256SUMS for ${TAG}." ;;
+        *) info "No SHA256SUMS in this release, skipping verification." ;;
+    esac
+fi
+
+tar xzf "$TMP_ARCHIVE" || fail "Could not extract ${ARCHIVE}."
+chmod +x "./${BINARY}" ./core/xray 2>/dev/null || true
+rm -f "$TMP_ARCHIVE" "$TMP_ARCHIVE.sha256sums"
+trap - EXIT
+
+info "Running Channel404 Warp Scanner ${TAG}..."
+exec "./${BINARY}" "$@"

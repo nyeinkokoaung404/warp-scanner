@@ -44,18 +44,19 @@ func initHttpClient(preferIPv6 bool) {
 				return nil, err
 			}
 
+			var lastErr error
 			for _, ip := range ips {
-				if preferIPv6 {
-					if ip.To4() == nil {
-						return dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
+				if preferIPv6 == (ip.To4() == nil) {
+					conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
+					if err == nil {
+						return conn, nil
 					}
-				} else {
-					if ip.To4() != nil {
-						return dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
-					}
+					lastErr = err
 				}
 			}
-
+			if lastErr != nil {
+				return nil, lastErr
+			}
 			return nil, fmt.Errorf("no suitable IP found for %s", host)
 		},
 		TLSHandshakeTimeout:   3 * time.Second,
@@ -68,29 +69,35 @@ func initHttpClient(preferIPv6 bool) {
 	}
 }
 
-// resolveTestTarget resolves the tunnel-test target once, using the system
-// resolver, so the per-endpoint test does not depend on Xray's own DNS
-// (8.8.8.8), which some networks block or intercept. The test is then made
-// against the resolved IP with the original Host header, so Xray never has
-// to resolve anything for the test itself. On failure it falls back to the
-// hostname, i.e. the previous behaviour.
+func testTargetURLForIP(ip net.IP) string {
+	return "http://" + net.JoinHostPort(ip.String(), "80") + "/generate_204"
+}
+
 func resolveTestTarget() (targetURL, hostHeader string) {
 	const host = "www.gstatic.com"
-	// Resolve in the family the scan mode uses (the tunnel is dual-stack).
-	network := "ip4"
-	if scanConfig.Ipv6Mode && !scanConfig.Ipv4Mode {
-		network = "ip6"
+	wantIPv6 := scanConfig.Ipv6Mode && !scanConfig.Ipv4Mode
+	var candidates []net.IP
+	candidates = append(candidates, plainDNSLookup(host)...)
+	if len(candidates) == 0 {
+		network := "ip4"
+		if wantIPv6 {
+			network = "ip6"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		found, err := net.DefaultResolver.LookupIP(ctx, network, host)
+		cancel()
+		if err == nil {
+			candidates = append(candidates, found...)
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	ips, err := net.DefaultResolver.LookupIP(ctx, network, host)
-	if err != nil || len(ips) == 0 {
-		log.Printf("Warning: could not resolve %s (%v), testing by hostname", host, err)
-		return "http://" + host + "/generate_204", host
+	for _, ip := range candidates {
+		if wantIPv6 == (ip.To4() == nil) {
+			successMessage(fmt.Sprintf("Test target resolved: %s -> %s", host, ip.String()))
+			return testTargetURLForIP(ip), host
+		}
 	}
-	targetURL = "http://" + ips[0].String() + "/generate_204"
-	successMessage(fmt.Sprintf("Test target resolved: %s -> %s", host, ips[0].String()))
-	return targetURL, host
+	log.Printf("Warning: could not resolve %s, testing by hostname", host)
+	return "http://" + host + "/generate_204", host
 }
 
 func checkNetworkStats(preferIPv6 bool) {
@@ -235,21 +242,25 @@ func scanEndpoints() ([]ScanResult, error) {
 	var wg sync.WaitGroup
 	results := make(chan ScanResult, len(scanConfig.Endpoints))
 	transports := make([]*http.Transport, len(scanConfig.Endpoints))
+	semaphore := make(chan struct{}, 40)
 
 	for i, endpoint := range scanConfig.Endpoints {
 		wg.Add(1)
 		go func(endpoint string, portIdx int) {
 			defer wg.Done()
-			time.Sleep(time.Duration(portIdx*scanConfig.EndpointStaggeringMs) * time.Millisecond)
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
 			proxyURL := must(url.Parse(fmt.Sprintf("http://127.0.0.1:%d", 1080+portIdx)))
 			transport := &http.Transport{
-				Proxy: http.ProxyURL(proxyURL),
+				Proxy:             http.ProxyURL(proxyURL),
+				DisableKeepAlives: true,
 			}
+			defer transport.CloseIdleConnections()
 			transports[portIdx] = transport
 
 			currentRetries := scanConfig.IPv4Retries
 			if scanConfig.Ipv6Mode && !scanConfig.Ipv4Mode ||
-				scanConfig.Ipv4Mode && scanConfig.Ipv6Mode && i >= len(scanConfig.Endpoints)/2 {
+				scanConfig.Ipv4Mode && scanConfig.Ipv6Mode && portIdx >= len(scanConfig.Endpoints)/2 {
 				currentRetries = scanConfig.IPv6Retries
 			}
 
@@ -258,8 +269,6 @@ func scanEndpoints() ([]ScanResult, error) {
 
 			var innerWg sync.WaitGroup
 			latencies := make(chan int64, currentRetries)
-			// Keep the failure reasons: "Failed" alone hides whether the
-			// tunnel, the DNS, or the proxy is at fault.
 			failures := make(chan string, currentRetries)
 
 			for t := range currentRetries {
@@ -268,7 +277,7 @@ func scanEndpoints() ([]ScanResult, error) {
 					defer innerWg.Done()
 					time.Sleep(time.Duration(delay) * time.Millisecond)
 					client := &http.Client{
-						Timeout:   2 * time.Second,
+						Timeout:   5 * time.Second,
 						Transport: transport,
 					}
 
@@ -278,9 +287,6 @@ func scanEndpoints() ([]ScanResult, error) {
 						latencies <- -1
 						return
 					}
-					// The URL may be an IP (see resolveTestTarget); the
-					// Host header still names the real target so the
-					// front-end answers 204.
 					req.Host = testTargetHost
 
 					start := time.Now()
@@ -318,13 +324,13 @@ func scanEndpoints() ([]ScanResult, error) {
 				for e := range failures {
 					lastErr = e
 				}
-				log.Printf("[%d] %s -> %s (%s)\n", i+1, fmtStr(endpoint, ORANGE, false), fmtStr("Failed", RED, true), lastErr)
+				log.Printf("[%d] %s -> %s (%s)\n", portIdx+1, fmtStr(endpoint, ORANGE, false), fmtStr("Failed", RED, true), lastErr)
 			} else {
 				avgLatency := totalLatency / int64(successCount)
 				lossRate := float64(currentRetries-successCount) / float64(currentRetries) * 100
 				results <- ScanResult{Endpoint: endpoint, Loss: lossRate, Latency: avgLatency}
 				log.Printf("[%d] %s -> %s - %s %.1f %% - %s %d ms\n",
-					i+1,
+					portIdx+1,
 					fmtStr(endpoint, ORANGE, false),
 					fmtStr("Success", GREEN, true),
 					fmtStr("Loss rate:", "", true),
@@ -343,11 +349,9 @@ func scanEndpoints() ([]ScanResult, error) {
 		allResults = append(allResults, r)
 	}
 
-	if err := cmd.Process.Kill(); err != nil {
-		return nil, fmt.Errorf("error killing Xray core: %w", err)
-	}
-
+	_ = cmd.Process.Kill()
 	cmd.Wait()
+	_ = removeXrayConfig()
 
 	return allResults, nil
 }
